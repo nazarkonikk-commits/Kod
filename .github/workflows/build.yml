@@ -1,0 +1,62 @@
+name: Force Build Any Code to APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v4
+
+    - name: Set up NodeJS (for web tools)
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20
+
+    - name: Set up JDK 17 (for Android)
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Initialize Android Wrapper and Build APK
+      run: |
+        # Створюємо чисту робочу папку для мобільної обгортки
+        mkdir -p mobile-build
+        
+        # Копіюємо абсолютно всі файли користувача в папку збірки
+        # (це спрацює і для веб-файлів, і для будь-якого іншого коду)
+        cp -r * mobile-build/ 2>/dev/null || true
+        cd mobile-build
+        
+        # Ініціалізуємо Android проєкт з нуля
+        npm init -y
+        npm install @capacitor/core @capacitor/cli @capacitor/android
+        
+        # Створюємо базову конфігурацію, якщо ШІ її не дав
+        npx cap init "AI App" "com.ai.studio.app" --web-dir=.
+        
+        # Додаємо платформу Android та створюємо файли збірки (включаючи gradlew!)
+        npx cap add android
+        npx cap sync android
+        
+        # Заходимо в автоматично згенеровану Android папку і компілюємо
+        cd android
+        chmod +x gradlew
+        ./gradlew assembleDebug
+        
+        # Переносимо готовий файл для завантаження
+        mkdir -p $GITHUB_WORKSPACE/output
+        cp app/build/outputs/apk/debug/app-debug.apk $GITHUB_WORKSPACE/output/
+
+    - name: Upload APK Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: Android-AI-App
+        path: output/app-debug.apk
+        
